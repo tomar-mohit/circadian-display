@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -66,6 +68,7 @@ fun ExclusionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
+    var showUsageAccessDisclosure by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -127,7 +130,7 @@ fun ExclusionsScreen(
             ) {
                 if (!state.usageAccessGranted) {
                     UsageAccessBanner(
-                        onGrantClicked = { openUsageAccessSettings(context) },
+                        onGrantClicked = { showUsageAccessDisclosure = true },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -215,6 +218,46 @@ fun ExclusionsScreen(
             }
         }
     }
+
+    if (showUsageAccessDisclosure) {
+        UsageAccessDisclosureDialog(
+            onConfirm = {
+                showUsageAccessDisclosure = false
+                openUsageAccessSettings(context)
+            },
+            onDismiss = { showUsageAccessDisclosure = false },
+        )
+    }
+}
+
+@Composable
+private fun UsageAccessDisclosureDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Usage access") },
+        text = {
+            Text(
+                "Circadian Display uses Android's Usage Access permission to detect " +
+                    "which app is currently in the foreground. This lets your excluded " +
+                    "apps pause display adjustments. The current app's package name is " +
+                    "checked on your device, is not stored, and is never shared. You can " +
+                    "revoke access at any time in system settings.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Continue")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable

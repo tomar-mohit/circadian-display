@@ -17,7 +17,7 @@ import com.circadiandisplay.core.curve.DisplayMode
  * @property nativePermissionGranted    Whether WRITE_SECURE_SETTINGS has been granted
  *                                      via ADB.
  * @property overlayPermissionGranted   Whether SYSTEM_ALERT_WINDOW is granted.
- * @property batteryOptimizationIgnored Whether the app is exempt from battery optimization.
+ * @property batteryOptimizationIgnored Whether the app has unrestricted battery access.
  * @property exactAlarmRowVisible       Whether the exact-alarms row should be
  *                                      shown (Android 12+ only; earlier
  *                                      releases grant exact alarms by default).

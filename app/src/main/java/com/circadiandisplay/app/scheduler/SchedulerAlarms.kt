@@ -31,6 +31,12 @@ import javax.inject.Singleton
  * the exact-alarm permission, the fallback still updates the display within
  * its window).
  *
+ * This path deliberately does **not** depend on
+ * `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: `setExactAndAllowWhileIdle` fires in
+ * Doze, so removing the direct battery-exemption prompt (Decision 014) does not
+ * reintroduce issue #7. Do not remove the exact-alarm path while simplifying
+ * battery handling.
+ *
  * ## Permissions
  *
  * - API < 31: exact alarms need only the normal

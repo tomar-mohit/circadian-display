@@ -752,3 +752,51 @@ Native mode involves interacting with undocumented system behavior. The safest p
 the system's own manager classes, which provide validation that direct database writes lack.
 
 ---
+
+# Decision 014
+
+Date:
+2026-11-25
+
+Status:
+Accepted
+
+Context:
+
+Google Play restricts `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the direct
+`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` prompt to apps whose core function is adversely
+affected by Doze/App Standby. Circadian Display previously asked for a direct exemption. Issue #7
+was already fixed by event-driven exact alarms (Decision 011), which fire in Doze independently of
+the battery-optimization exemption. The direct prompt is therefore not needed to keep the schedule
+alive and adds Play review risk.
+
+Decision:
+
+1. Remove the `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` manifest permission and the direct
+   `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` prompt from both Play and F-Droid builds.
+2. Keep the battery status row (`PowerManager.isIgnoringBatteryOptimizations`) and replace the
+   action with `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, where the user can manually choose
+   unrestricted battery.
+3. Keep exact alarms, boot re-arming, time/timezone re-anchoring, and the WorkManager fallback
+   unchanged.
+
+Consequences:
+
+Benefits:
+
+* Aligns with Play's Power Management policy without removing the scheduler's Doze-safe path.
+* One code path for Play and F-Droid.
+* Issue #7 remains fixed because exact alarms do not depend on battery-optimization exemption.
+
+Costs:
+
+* Users on aggressive OEM ROMs must opt in manually via system settings.
+* The app no longer shows a one-tap direct exemption dialog.
+
+Rationale:
+
+The exact-alarm fix is the load-bearing mechanism for issue #7; battery exemption is only an
+additional OEM workaround. Removing the direct prompt reduces policy risk without changing the
+scheduling guarantee.
+
+---

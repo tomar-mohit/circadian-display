@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** July 2026
+**Last updated:** November 2026
 
 Circadian Display ("the app") is a free, open-source Android application that
 adjusts your screen's warmth and dimming throughout the evening. This policy
@@ -34,9 +34,11 @@ Used **only** to populate the App Exclusions picker with the list of launchable
 apps on your device. The list is read once to display names and icons, and is
 **not stored or transmitted**.
 
-### Battery optimization exemption (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)
+### Battery optimization settings
 
-Requested so the background scheduler runs reliably. No data is involved.
+The app does not request a direct exemption from Android's battery optimization. It links to the
+system battery-optimization screen so you can choose whether to allow unrestricted background
+activity. No data is involved.
 
 ### `WRITE_SECURE_SETTINGS` (Native Mode, optional)
 

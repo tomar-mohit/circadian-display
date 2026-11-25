@@ -1,16 +1,16 @@
 # Store Listing Images
 
-Place the following images in this directory before submitting to Google Play or F-Droid:
+Current store assets:
 
 | File | Dimensions | Format | Required By |
 |---|---|---|---|
 | `icon.png` | 512×512 px | PNG (32-bit) | Google Play, F-Droid |
-| `featureGraphic.png` | 1024×500 px | PNG or JPEG | Google Play |
+| `featureGraphic.png` | 1024×500 px | PNG (24-bit, no alpha) | Google Play |
+| `phoneScreenshots/*.png` | 1080×1920 px | PNG (24-bit) | Google Play, F-Droid |
 
-Place screenshots in `phoneScreenshots/`:
-- At least 2 screenshots (F-Droid minimum)
-- Google Play recommends 2-8 screenshots
-- 16:9 or 9:16 aspect ratio, PNG or JPEG
+There are currently 8 phone screenshots. Google Play accepts 2–8; F-Droid needs at least 2.
 
-Do NOT place actual screenshot files here until the app has a UI to show.
-Use `.gitkeep` to preserve the directory structure until then.
+Notes:
+- Use clean device/emulator captures, not photos of a physical device.
+- Phone screenshots are 1080×1920 (9:16), with the original capture centered on a blurred background so the full UI stays visible.
+- Do not add text overlays, device frames, or store badges to screenshots.

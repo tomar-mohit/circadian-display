@@ -9,6 +9,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-11-25
+
+### Changed
+- Battery optimization is now optional and managed through system settings. Exact alarms keep curve updates on schedule, including in Doze.
+- App Exclusions now shows a prominent disclosure before opening Usage Access settings.
+
+### Removed
+- Removed the `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission and the direct battery-exemption prompt. This does not affect the exact-alarm scheduling introduced in 2.0.1 (see DECISIONS.md #014).
+
 ## [2.0.2] - 2026-11-15
 
 ### Fixed

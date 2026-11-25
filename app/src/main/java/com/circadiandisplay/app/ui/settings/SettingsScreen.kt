@@ -253,16 +253,24 @@ fun SettingsScreen(
                     PermissionRow(
                         title = "Battery optimization",
                         granted = state.batteryOptimizationIgnored,
-                        grantedText = "Exempted",
-                        deniedText = "May delay background updates",
+                        grantedText = "Unrestricted",
+                        deniedText = "Optional for strict ROMs",
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text =
+                            "Exact alarms keep curve updates on schedule. Unrestricted " +
+                                "battery is optional for devices that still delay background work.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!state.batteryOptimizationIgnored) {
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
-                            onClick = { requestBatteryOptimizationExemption(context) },
+                            onClick = { openBatteryOptimizationSettings(context) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Allow background activity")
+                            Text("Open battery settings")
                         }
                     }
 
@@ -453,13 +461,9 @@ private fun openOverlayPermissionSettings(context: Context) {
     context.startActivity(intent)
 }
 
-private fun requestBatteryOptimizationExemption(context: Context) {
-    val intent =
-        Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:${context.packageName}"),
-        )
-    context.startActivity(intent)
+private fun openBatteryOptimizationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun requestExactAlarmPermission(context: Context) {
@@ -491,9 +495,10 @@ private fun openUrl(
 }
 
 /**
- * Hosted privacy-policy URL. Replace with your published URL before store
- * submission (e.g. GitHub Pages or a project site). The policy source lives in
- * `PRIVACY_POLICY.md` at the repository root.
+ * Hosted privacy-policy URL. Google Play requires an active, publicly accessible,
+ * non-geofenced, non-PDF, non-editable page; this public GitHub blob currently
+ * meets those conditions. Move it to GitHub Pages if review rejects the URL.
+ * The policy source lives in `PRIVACY_POLICY.md` at the repository root.
  */
 private const val PRIVACY_POLICY_URL =
     "https://github.com/tomar-mohit/circadian-display/blob/main/PRIVACY_POLICY.md"

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -8,9 +10,32 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Release signing is optional so F-Droid and debug builds keep working without
+// local secrets. Create `keystore.properties` (gitignored) to enable it.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties =
+    Properties().apply {
+        if (keystorePropertiesFile.exists()) {
+            keystorePropertiesFile.inputStream().use(::load)
+        }
+    }
+val keystoreKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+if (keystorePropertiesFile.exists()) {
+    val missing = keystoreKeys.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    check(missing.isEmpty()) {
+        "keystore.properties is missing: ${missing.joinToString(", ")}"
+    }
+}
+
 android {
     namespace = "com.circadiandisplay.app"
-    compileSdk = 35
+    compileSdk {
+        version =
+            release(36) {
+                minorApiLevel = 1
+            }
+    }
+    buildToolsVersion = "36.1.0"
 
     // ---------------------------------------------------------------------------
     // versionCode must be a plain, monotonically-increasing integer (required by
@@ -20,10 +45,21 @@ android {
     defaultConfig {
         applicationId = "com.circadiandisplay.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 8
-        versionName = "2.0.2"
+        targetSdk = 36
+        versionCode = 9
+        versionName = "2.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -33,6 +69,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             isMinifyEnabled = false

@@ -283,4 +283,4 @@ The correct implementation is selected at runtime based on user preference (`Dis
 | `SYSTEM_ALERT_WINDOW` | Overlay Mode — drawing over other apps | On first launch, or when user switches to Overlay mode |
 | `RECEIVE_BOOT_COMPLETED` | Restarting the scheduler after device reboot | Declared in manifest only — no runtime prompt |
 
-**Battery Optimization:** The app should request exemption from battery optimization (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) to prevent WorkManager task deferral on OEMs with aggressive power management (Samsung, Xiaomi, OnePlus). See [DEBUGGING.md](DEBUGGING.md) for OEM-specific notes.
+**Battery Optimization:** The app does not request a direct battery-optimization exemption (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`); Play policy reserves that prompt for apps whose core function is broken without it. Scheduled curve changes are driven by exact alarms, which fire in Doze, with WorkManager as a fallback. Settings links to the system battery-optimization screen so users on aggressive OEM ROMs (Samsung, Xiaomi, OnePlus) can opt into unrestricted battery manually. See [DEBUGGING.md](DEBUGGING.md) for OEM-specific notes.

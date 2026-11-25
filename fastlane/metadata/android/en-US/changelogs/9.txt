@@ -1,0 +1,4 @@
+- Battery optimization is now optional and managed from system settings.
+- Exact alarms keep curve updates on schedule, including in Doze.
+- Removed the direct battery-exemption prompt for a simpler, more predictable setup.
+- App Exclusions now explains Usage Access before opening system settings.
