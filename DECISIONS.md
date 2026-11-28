@@ -753,6 +753,45 @@ the system's own manager classes, which provide validation that direct database 
 
 ---
 
+# Decision 015
+
+Date:
+2026-11-28
+
+Status:
+Accepted
+
+Context:
+
+GitHub issue #1 ("Black screen when warmth is not 0") was reopened by the reporter on a Samsung Galaxy A56 running Android 16. Logs showed `ColorDisplayManager.setNightDisplayAutoMode` throwing `SecurityException: requires: android.permission.CONTROL_DISPLAY_COLOR_TRANSFORMS` — a signature-level permission regular apps cannot hold. The existing `tryReflection()` caught `InvocationTargetException` (wrapping that `SecurityException`) as a generic `Exception`, fell back to raw `Settings.Secure` writes, and on Samsung devices where night display reports "Not available" per `dumpsys color_display`, writing `night_display_activated=1` corrupted the display matrix → fully black screen.
+
+Decision:
+
+Hardened `NativeDisplayController` so it never falls back to `Settings.Secure` when the reflection method exists but cannot be called:
+
+1. `tryReflection()` now unwraps `InvocationTargetException` and distinguishes four outcomes:
+   - `Success` — method called successfully.
+   - `MethodNotFound` — method genuinely doesn't exist on this Android version → `Settings.Secure` fallback is safe.
+   - `AccessDenied` — `SecurityException` (direct or as `InvocationTargetException` cause), meaning `CONTROL_DISPLAY_COLOR_TRANSFORMS` is required → do NOT fall back to `Settings.Secure`.
+   - `CallFailed` — method exists but invocation failed for another reason → do NOT fall back to `Settings.Secure`.
+2. `isSupported()` additionally calls `canControlDisplay()`, which probes a safe idempotent reflection call. If access-denied, native mode reports as unsupported and the composite controller falls back to Overlay Mode.
+3. `apply()` aborts (without activating) if any control step returns `AccessDenied`/`CallFailed`, preventing partial/corrupt display state.
+
+Consequences:
+
+Benefits:
+
+* No more black screen on Samsung/Android 16 when warmth > 0 in Native Mode.
+* Native Mode cleanly degrades to Overlay Mode on devices where `ColorDisplayManager` control is unavailable.
+* `Settings.Secure` fallback preserved for older Android versions (10–15) where the hidden methods don't exist at all.
+* Better logging distinguishes "permission missing" from "method missing" for diagnosing OEM quirks.
+
+Costs:
+
+* Native Mode is unavailable on Android 16+ for regular apps (requires `CONTROL_DISPLAY_COLOR_TRANSFORMS`, signature-level). Overlay Mode remains the fallback.
+
+---
+
 # Decision 014
 
 Date:

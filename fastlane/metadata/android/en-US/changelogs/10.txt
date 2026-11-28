@@ -1,0 +1,2 @@
+- Fix: Native Mode no longer blacks out the screen on Samsung/Android 16 devices when warmth is above 0.
+- Native Mode now reports itself as unsupported when ColorDisplayManager access is denied and falls back to Overlay Mode.

@@ -9,6 +9,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-11-28
+
+### Fixed
+- Native Mode no longer blacks out the screen on Samsung/Android 16 devices when warmth is above 0. The controller now detects that `ColorDisplayManager` is access-denied (`CONTROL_DISPLAY_COLOR_TRANSFORMS`, a signature-level permission regular apps cannot hold) and gracefully falls back to Overlay Mode instead of writing raw `Settings.Secure` keys that corrupt the display (Fixes #1).
+
 ## [2.0.3] - 2026-11-25
 
 ### Changed
