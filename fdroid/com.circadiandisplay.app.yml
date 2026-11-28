@@ -47,7 +47,42 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 2.0.0
+    versionCode: 6
+    commit: 27b04674260d7700886f6e0daabd7fc994234d8f
+    subdir: app
+    gradle:
+      - yes
+
+  - versionName: 2.0.1
+    versionCode: 7
+    commit: 323f46497b1826309cfd184753e3a436d6a68095
+    subdir: app
+    gradle:
+      - yes
+
+  - versionName: 2.0.2
+    versionCode: 8
+    commit: c3c714a08bda7b90edf912d1c1be124e648229e1
+    subdir: app
+    gradle:
+      - yes
+
+  - versionName: 2.0.3
+    versionCode: 9
+    commit: 7d0cef0e30dc326071dcacf48b632a7c56d81b06
+    subdir: app
+    gradle:
+      - yes
+
+  - versionName: 2.0.4
+    versionCode: 10
+    commit: e9638bdf4766be946d652ee60a16b38a9c3787f9
+    subdir: app
+    gradle:
+      - yes
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.0.4
-CurrentVersionCode: 5
+CurrentVersion: 2.0.4
+CurrentVersionCode: 10
