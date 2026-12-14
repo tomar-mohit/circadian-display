@@ -46,8 +46,8 @@ android {
         applicationId = "com.circadiandisplay.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.0.4"
+        versionCode = 11
+        versionName = "2.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -9,6 +9,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-14
+
+### Fixed
+- Native Mode works again on Android 16+/17 devices where `ColorDisplayManager` reflection is access-denied but the system night-display transform is available (e.g. Nothing Phone; #11). The `Settings.Secure` fallback is now gated on the device actually implementing the night-display transform (`config_nightDisplayAvailable`), so the Samsung/Android 16 black screen (#1) stays fixed instead of reappearing.
+
 ## [2.0.4] - 2026-11-28
 
 ### Fixed

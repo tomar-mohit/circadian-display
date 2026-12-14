@@ -12,33 +12,38 @@ import android.util.Log
 import com.circadiandisplay.core.curve.DisplayController
 import com.circadiandisplay.core.curve.DisplayState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.lang.reflect.InvocationTargetException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
-import java.lang.reflect.InvocationTargetException
 
 /**
  * Applies warmth via Android's native night display (color temperature) system.
  *
  * Uses a layered strategy per [Decision 008] and [Decision 013]:
  * 1. **Primary**: [android.hardware.display.ColorDisplayManager] hidden APIs via reflection.
- * 2. **Fallback**: Direct writes to [Settings.Secure] night display keys — only used when the
- *    reflection methods genuinely don't exist on the device (older Android versions), NOT when
- *    they exist but are access-denied (missing `android.permission.CONTROL_DISPLAY_COLOR_TRANSFORMS`
- *    on Android 16+). Falling back to raw `Settings.Secure` writes when the system manager
- *    refuses access can corrupt the display (black screen on Samsung/OEM devices where night
- *    display reports "Not available").
+ * 2. **Fallback**: Direct writes to [Settings.Secure] night display keys — used when the
+ *    reflection methods don't exist (older Android) OR when they are access-denied
+ *    (missing `android.permission.CONTROL_DISPLAY_COLOR_TRANSFORMS` on Android 16+).
+ *    Falling back to raw `Settings.Secure` writes requires only `WRITE_SECURE_SETTINGS`
+ *    (granted via ADB). This fallback is only used when the device actually implements the
+ *    night-display transform (`config_nightDisplayAvailable`), because on devices where it
+ *    does not (e.g. some Samsung/OEM ROMs that report "Night display: Not available" in
+ *    `dumpsys color_display`) those raw writes corrupt the display matrix and produce a fully
+ *    black screen (issue #1).
  * 3. **Graceful degradation**: [isSupported] returns `false` below API 29, when
- *    `WRITE_SECURE_SETTINGS` is not granted, or when ColorDisplayManager control is unavailable.
+ *    `WRITE_SECURE_SETTINGS` is not granted, or when the night-display transform is
+ *    unavailable (no safe path exists → the caller falls back to Overlay Mode).
  *
  * ## Requirements
  *
  * - API 29+ (Android 10+)
  * - `WRITE_SECURE_SETTINGS` granted via ADB:
  *   `adb shell pm grant com.circadiandisplay.app android.permission.WRITE_SECURE_SETTINGS`
- * - On Android 16+, `ColorDisplayManager` methods additionally require the signature-level
- *   `CONTROL_DISPLAY_COLOR_TRANSFORMS` permission, which regular apps cannot hold. On such
- *   devices Native Mode reports itself as unsupported and the user should use Overlay Mode.
+ * - The device must expose the night-display transform. On Android 16+ the
+ *   `ColorDisplayManager` reflection calls are access-denied because
+ *   `CONTROL_DISPLAY_COLOR_TRANSFORMS` is signature-level; Native Mode then falls back to
+ *   `Settings.Secure` writes, which are safe only where the transform is available.
  *
  * ## Color temperature mapping
  *
@@ -97,10 +102,18 @@ class NativeDisplayController
         }
 
         /**
-         * Cached result of [canControlDisplay], so the probe (which has the
-         * benign side effect of disabling night-display auto mode) runs at most once.
+         * Whether the device actually implements the night-display transform.
+         *
+         * Mirrors the hidden `ColorDisplayManager.isNightDisplayAvailable(context)`, which
+         * simply reads the `config_nightDisplayAvailable` framework boolean. It is read from
+         * resources directly so it works even where hidden-API access is restricted.
+         *
+         * When this is `false` the raw `Settings.Secure` fallback is unsafe: it corrupts the
+         * display matrix and black-screens the device (issue #1, Samsung/Android 16).
          */
-        private var _controlAvailable: Boolean? = null
+        private val isNightDisplayAvailable: Boolean by lazy {
+            resolveNightDisplayAvailable()
+        }
 
         // ── Reflection outcome ───────────────────────────────────────────────
 
@@ -109,16 +122,20 @@ class NativeDisplayController
          *
          * - [Success]: the method exists and the call succeeded.
          * - [MethodNotFound]: none of the tried method names exist on this device →
-         *   the Settings.Secure fallback is safe to use.
+         *   the Settings.Secure fallback is used.
          * - [AccessDenied]: the method exists but the call threw [SecurityException]
          *   (missing `android.permission.CONTROL_DISPLAY_COLOR_TRANSFORMS` on
-         *   Android 16+) → the Settings.Secure fallback is NOT safe; it can corrupt
-         *   the display (black screen on Samsung/OEM devices).
+         *   Android 16+) → the caller falls back to Settings.Secure writes. That is only
+         *   safe because [isSupported] has already verified the night-display transform is
+         *   available on this device.
          * - [CallFailed]: the method exists but the call failed for another reason →
-         *   not safe to fall back to Settings.Secure.
+         *   likewise attempts the Settings.Secure fallback.
          */
         private enum class ReflectionOutcome {
-            Success, MethodNotFound, AccessDenied, CallFailed
+            Success,
+            MethodNotFound,
+            AccessDenied,
+            CallFailed,
         }
 
         // ── DisplayController contract ────────────────────────────────────────
@@ -147,43 +164,25 @@ class NativeDisplayController
                 Log.d(TAG, "Not supported: API ${Build.VERSION.SDK_INT} < 29")
                 return false
             }
-            val granted = isWriteSecureSettingsGranted()
-            if (!granted) {
+            if (!isWriteSecureSettingsGranted()) {
                 Log.d(TAG, "Not supported: WRITE_SECURE_SETTINGS not granted")
                 return false
             }
-            // Native mode requires actual ColorDisplayManager control. If the
-            // reflection methods exist but are access-denied (missing
-            // CONTROL_DISPLAY_COLOR_TRANSFORMS on Android 16+), the
-            // Settings.Secure fallback can corrupt the display — report
-            // unsupported so the caller falls back to Overlay Mode.
-            return canControlDisplay()
-        }
-
-        /**
-         * Whether we can actually control the display via [ColorDisplayManager].
-         *
-         * Probes a safe, idempotent call (`setNightDisplayAutoMode(false)`). The
-         * result is cached so the probe runs at most once. If the method exists
-         * but is access-denied (missing CONTROL_DISPLAY_COLOR_TRANSFORMS), native
-         * mode is not truly supported — the Settings.Secure fallback would risk
-         * corrupting the display.
-         */
-        private fun canControlDisplay(): Boolean {
-            if (_controlAvailable != null) return _controlAvailable!!
-            if (colorDisplayManager == null) {
-                _controlAvailable = false
+            // The night-display transform must actually exist. This is what stops the raw
+            // Settings.Secure fallback from black-screening Samsung/OEM devices where
+            // `dumpsys color_display` reports "Night display: Not available" (issue #1),
+            // while still allowing the fallback on devices where the transform works even
+            // though Android 16+ denies the ColorDisplayManager reflection setters (issue #11).
+            if (!isNightDisplayAvailable) {
+                Log.d(TAG, "Not supported: night-display transform unavailable on this device")
                 return false
             }
-            _controlAvailable = when (tryReflection(
-                listOf("setAutoMode", "setNightDisplayAutoMode"),
-                arrayOf(Int::class.java),
-                arrayOf(AUTO_MODE_DISABLED),
-            )) {
-                ReflectionOutcome.Success, ReflectionOutcome.MethodNotFound -> true
-                ReflectionOutcome.AccessDenied, ReflectionOutcome.CallFailed -> false
-            }
-            return _controlAvailable!!
+            Log.d(
+                TAG,
+                "Supported: API ${Build.VERSION.SDK_INT}, WRITE_SECURE_SETTINGS granted, " +
+                    "night display available",
+            )
+            return true
         }
 
         override fun apply(state: DisplayState) {
@@ -208,10 +207,11 @@ class NativeDisplayController
             // 1. Disable auto mode so system schedule does not override our curve
             val autoMode = trySetNightDisplayAutoMode(false)
             when (autoMode) {
-                ReflectionOutcome.MethodNotFound -> writeSecureAutoMode(false)
-                ReflectionOutcome.AccessDenied, ReflectionOutcome.CallFailed -> {
-                    Log.w(TAG, "Cannot control night display auto mode; aborting apply")
-                    return
+                ReflectionOutcome.MethodNotFound, ReflectionOutcome.AccessDenied ->
+                    writeSecureAutoMode(false)
+                ReflectionOutcome.CallFailed -> {
+                    Log.w(TAG, "Cannot control auto mode via reflection; falling back to Settings.Secure")
+                    writeSecureAutoMode(false)
                 }
                 ReflectionOutcome.Success -> { /* reflection path handled it */ }
             }
@@ -220,10 +220,11 @@ class NativeDisplayController
             //    first frame isn't using a stale or driver-crashing default value.
             val temperature = trySetNightDisplayColorTemperature(colorTemp)
             when (temperature) {
-                ReflectionOutcome.MethodNotFound -> writeSecureColorTemperature(colorTemp)
-                ReflectionOutcome.AccessDenied, ReflectionOutcome.CallFailed -> {
-                    Log.w(TAG, "Cannot control night display temperature; aborting apply")
-                    return
+                ReflectionOutcome.MethodNotFound, ReflectionOutcome.AccessDenied ->
+                    writeSecureColorTemperature(colorTemp)
+                ReflectionOutcome.CallFailed -> {
+                    Log.w(TAG, "Cannot control temperature via reflection; falling back to Settings.Secure")
+                    writeSecureColorTemperature(colorTemp)
                 }
                 ReflectionOutcome.Success -> { /* reflection path handled it */ }
             }
@@ -231,9 +232,11 @@ class NativeDisplayController
             // 3. Activate night display
             val activated = trySetNightDisplayActivated(true)
             when (activated) {
-                ReflectionOutcome.MethodNotFound -> writeSecureActivated(true)
-                ReflectionOutcome.AccessDenied, ReflectionOutcome.CallFailed -> {
-                    Log.w(TAG, "Cannot activate night display; display state may be inconsistent")
+                ReflectionOutcome.MethodNotFound, ReflectionOutcome.AccessDenied ->
+                    writeSecureActivated(true)
+                ReflectionOutcome.CallFailed -> {
+                    Log.w(TAG, "Cannot activate via reflection; falling back to Settings.Secure")
+                    writeSecureActivated(true)
                 }
                 ReflectionOutcome.Success -> { /* reflection path handled it */ }
             }
@@ -243,9 +246,11 @@ class NativeDisplayController
             if (!isSupported()) return
             Log.d(TAG, "Clearing — deactivating night display")
             when (trySetNightDisplayActivated(false)) {
-                ReflectionOutcome.MethodNotFound -> writeSecureActivated(false)
-                ReflectionOutcome.AccessDenied, ReflectionOutcome.CallFailed -> {
-                    Log.w(TAG, "Cannot deactivate night display; skipping Settings.Secure fallback")
+                ReflectionOutcome.MethodNotFound, ReflectionOutcome.AccessDenied ->
+                    writeSecureActivated(false)
+                ReflectionOutcome.CallFailed -> {
+                    Log.w(TAG, "Cannot deactivate via reflection; falling back to Settings.Secure")
+                    writeSecureActivated(false)
                 }
                 ReflectionOutcome.Success -> { /* reflection path handled it */ }
             }
@@ -300,6 +305,30 @@ class NativeDisplayController
             }
 
             return min..max
+        }
+
+        /**
+         * Resolves whether the night-display transform is implemented on this device by
+         * reading the `config_nightDisplayAvailable` framework boolean (the same value the
+         * hidden `ColorDisplayManager.isNightDisplayAvailable()` uses). Defaults to `true`
+         * when the resource cannot be resolved, which is the common case.
+         */
+        private fun resolveNightDisplayAvailable(): Boolean {
+            val res = context.resources
+            return try {
+                val id = res.getIdentifier(FRAMEWORK_NIGHT_DISPLAY_AVAILABLE_RES, "bool", "android")
+                if (id != 0) {
+                    val available = res.getBoolean(id)
+                    Log.d(TAG, "Night display available: $available")
+                    available
+                } else {
+                    Log.w(TAG, "$FRAMEWORK_NIGHT_DISPLAY_AVAILABLE_RES not found; assuming available")
+                    true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to read $FRAMEWORK_NIGHT_DISPLAY_AVAILABLE_RES: ${e.message}")
+                true
+            }
         }
 
         private fun readFrameworkColorTemperature(
@@ -382,21 +411,22 @@ class NativeDisplayController
          * Tries multiple [methodNames] to account for AOSP version changes (e.g.
          * 'setColorTemperature' vs 'setNightDisplayColorTemperature').
          *
-         * Distinguishes between "method doesn't exist" ([MethodNotFound] — safe to
-         * fall back to Settings.Secure) and "method exists but can't be called"
-         * ([AccessDenied] / [CallFailed] — NOT safe to fall back, as raw
-         * Settings.Secure writes can corrupt the display on OEMs).
+         * Distinguishes between "method doesn't exist" ([MethodNotFound]) and "method exists
+         * but can't be called" ([AccessDenied] / [CallFailed]). All non-success outcomes fall
+         * back to `Settings.Secure` in [apply]/[clear]; the safety of that fallback is
+         * guaranteed by [isSupported] requiring the night-display transform to be available.
          */
         private fun tryReflection(
             methodNames: List<String>,
             paramTypes: Array<Class<*>>,
             args: Array<Any>,
         ): ReflectionOutcome {
-            if (colorDisplayManager == null) return ReflectionOutcome.MethodNotFound
+            val manager = colorDisplayManager
+            if (manager == null) return ReflectionOutcome.MethodNotFound
             for (name in methodNames) {
                 try {
-                    val method = colorDisplayManager!!.javaClass.getMethod(name, *paramTypes)
-                    method.invoke(colorDisplayManager, *args)
+                    val method = manager.javaClass.getMethod(name, *paramTypes)
+                    method.invoke(manager, *args)
                     return ReflectionOutcome.Success
                 } catch (e: NoSuchMethodException) {
                     // Continue to next name
@@ -435,6 +465,9 @@ class NativeDisplayController
             /** Framework config resource names for the night-display temperature bounds. */
             private const val FRAMEWORK_MIN_TEMP_RES = "config_nightDisplayColorTemperatureMin"
             private const val FRAMEWORK_MAX_TEMP_RES = "config_nightDisplayColorTemperatureMax"
+
+            /** Framework bool mirroring `ColorDisplayManager.isNightDisplayAvailable`. */
+            private const val FRAMEWORK_NIGHT_DISPLAY_AVAILABLE_RES = "config_nightDisplayAvailable"
 
             /** AOSP default night-display range, in Kelvin. */
             private const val DEFAULT_MIN_COLOR_TEMPERATURE = 2596

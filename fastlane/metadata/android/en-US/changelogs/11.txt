@@ -1,0 +1,2 @@
+- Fix: Native Mode works again on Android 16/17 devices where it had wrongly switched to Overlay, e.g. Nothing Phone (#11).
+- Native Mode still safely falls back to Overlay on devices without the system night-display transform, so the Samsung/Android 16 black screen (#1) stays fixed.

@@ -839,3 +839,63 @@ additional OEM workaround. Removing the direct prompt reduces policy risk withou
 scheduling guarantee.
 
 ---
+
+# Decision 016
+
+Date:
+2026-12-14
+
+Status:
+Accepted
+
+Context:
+
+Issue #11 reports that after 2.0.4 Native Mode cannot be activated on Android 16+/17 even with
+`WRITE_SECURE_SETTINGS` granted: the app switches itself to Overlay Mode. The 2.0.4 fix
+(Decision 015) correctly stopped raw `Settings.Secure` writes when `ColorDisplayManager`
+reflection is access-denied, but it did so unconditionally for every Android 16+ device. Because
+`CONTROL_DISPLAY_COLOR_TRANSFORMS` is signature-level, that made Native Mode report unsupported on
+*all* Android 16+ devices — including those where the raw `Settings.Secure` fallback actually works
+(e.g. Nothing Phone 3a, Android 17, issue #11). Re-enabling the fallback unconditionally would
+reopen issue #1 on Samsung/OEM devices whose night-display transform is not implemented ("Night
+display: Not available" in `dumpsys color_display`), where raw writes corrupt the display matrix.
+
+Decision:
+
+Gate the `Settings.Secure` fallback on the device actually implementing the night-display
+transform:
+
+1. Resolve the framework boolean `config_nightDisplayAvailable` from resources — the exact value
+   the hidden `ColorDisplayManager.isNightDisplayAvailable(context)` reads. Read it directly (not
+   via the restricted static method) so it works under hidden-API restrictions.
+2. `isSupported()` returns `true` only when API ≥ 29, `WRITE_SECURE_SETTINGS` is granted, **and**
+   the night-display transform is available.
+3. When `ColorDisplayManager` reflection is access-denied (Android 16+), `apply()`/`clear()` fall
+   back to `Settings.Secure` writes — safe because `isSupported()` already guaranteed the transform
+   exists. `CompositeDisplayController` keeps degrading to Overlay Mode when `isSupported()` is
+   `false`.
+
+Consequences:
+
+Benefits:
+
+* Issue #11 fixed: the raw `Settings.Secure` fallback works again on devices where night display
+  exists but reflection is denied (Nothing/Android 17).
+* Issue #1 stays fixed: Samsung/OEM devices without the night-display transform report unsupported
+  and fall back to Overlay — no raw writes, no black screen.
+* Removes the side-effecting `canControlDisplay()` probe that 2.0.4 added (it disabled night-display
+  auto mode just to test support).
+
+Costs:
+
+* Native Mode still requires the system night-display transform; devices without it use Overlay.
+* Reading a hidden framework resource by name (`config_nightDisplayAvailable`) is an undocumented
+  dependency, consistent with the existing min/max temperature lookup.
+
+Rationale:
+
+The two failure modes are distinguished by whether the device implements the night-display
+transform, not by Android version. That single flag cleanly separates "the fallback is safe" from
+"the fallback corrupts the display", so both issues can be fixed at once.
+
+---
