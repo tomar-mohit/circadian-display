@@ -106,10 +106,17 @@ This project uses [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) forma
 
 ### Google Play
 
-* Primary distribution channel.
-* Use Play App Signing.
-* Maintain a What's New text file (500 character limit) per release.
-* Target the latest stable `targetSdk` at all times.
+> **Status: deferred (as of v2.0.5, 2026-12-14).** Play Store distribution is not
+> being pursued for now. Listing requires developer identity verification and
+> upload-key setup that the maintainer has chosen not to complete at this time.
+> Releases currently ship through F-Droid only, and F-Droid signs its own builds.
+> Revisit this section if/when Play distribution is wanted.
+>
+> When that happens, these requirements apply:
+>
+> * Use Play App Signing.
+> * Maintain a What's New text file (500 character limit) per release.
+> * Target the latest stable `targetSdk` at all times.
 
 ### GitHub Releases
 
@@ -126,9 +133,19 @@ The F-Droid build recipe lives in the [F-Droid data repository](https://gitlab.c
 (`metadata/com.circadiandisplay.app.yml`). The app's initial listing was merged via
 [MR #47994](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/47994).
 
-**A copy of the build recipe** is mirrored in this repo at `fdroid/com.circadiandisplay.app.yml`.
-When bumping versions, update the YAML in both repos and open a new MR against
-`fdroid/fdroiddata`.
+**A copy of the build recipe** is mirrored in this repo at `fdroid/com.circadiandisplay.app.yml`
+for reference only — F-Droid does not build from it.
+
+**Automatic version updates are enabled.** The recipe declares
+`AutoUpdateMode: Version` and `UpdateCheckMode: Tags`, so F-Droid's update bot
+detects new `vX.Y.Z` tags on its daily run and appends the next `versionCode`
+build entry automatically. **Do not open a manual `fdroiddata` MR to bump a
+version** — it will be closed because the bot owns that file (this happened with
+MR !57517). To ship a release, push the version bump and tag to GitHub and let
+the bot pick it up (e.g. !57610 for v2.0.2).
+
+To keep the local mirror in sync, add the matching entry to
+`fdroid/com.circadiandisplay.app.yml` and update `CurrentVersion` when tagging.
 
 > Machine-specific clone paths for this repo and the F-Droid metadata fork are
 > kept in `docs/private/` (git-ignored), not in this shared document.
@@ -160,6 +177,10 @@ fastlane/
 * Never commit any `.jks`, `.keystore`, or `keystore.properties` files to the repository.
 * The `.gitignore` must explicitly exclude these file types.
 * F-Droid builds are unsigned at source level — F-Droid applies its own signing. The app must build successfully with no signing configuration present.
+
+> **Current status:** no release signing configuration (`keystore.properties`) is
+> set up, and that is intentional while Play distribution stays deferred (see
+> Google Play above). F-Droid builds and signs the app itself.
 
 ---
 
